@@ -1,0 +1,38 @@
+{
+  "name": "smallest-website",
+  "version": "0.1.0",
+  "private": true,
+  "description": "练习项目：React 骨架 + GitHub OAuth + AWS CDK + GitHub Actions OIDC",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace=@smallest-website/web",
+    "dev:api": "npm run dev --workspace=@smallest-website/api",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "eslint . && npm run lint:yaml",
+    "lint:yaml": "node scripts/check-workflows.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "synth": "npm run synth --workspace=@smallest-website/infra",
+    "diff": "npm run diff --workspace=@smallest-website/infra"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.18",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}

@@ -1,0 +1,30 @@
+name: CD (STS read-only check, no deploy)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  sts-readonly:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect OIDC sub claim
+        uses: ./.github/actions/oidc-sub
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::636824163002:role/github-actions-readonly
+          aws-region: ap-northeast-1
+          role-session-name: cd-sts-readonly
+
+      # 按要求不执行 cdk deploy，只验证 OIDC 扮演的角色身份
+      - name: Verify assumed role with STS
+        run: aws sts get-caller-identity

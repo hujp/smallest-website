@@ -1,0 +1,31 @@
+name: Inspect GitHub OIDC sub claim
+description: Decode and print iss/aud/sub from the GitHub OIDC token without logging the raw JWT
+runs:
+  using: composite
+  steps:
+    - name: Decode OIDC token claims
+      shell: bash
+      env:
+        REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+        REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+      run: |
+        if [ -z "$REQUEST_URL" ] || [ -z "$REQUEST_TOKEN" ]; then
+          echo "::notice::OIDC endpoint unavailable (e.g. fork PR); skipping OIDC claim inspection."
+          exit 0
+        fi
+
+        curl --fail --silent --show-error \
+          -H "Authorization: bearer $REQUEST_TOKEN" \
+          "$REQUEST_URL&audience=sts.amazonaws.com" \
+          | node -e '
+              const fs = require("node:fs");
+              const response = JSON.parse(fs.readFileSync(0, "utf8"));
+              if (!response.value) {
+                console.log("::notice::No OIDC token returned.");
+                process.exit(0);
+              }
+              const claims = JSON.parse(Buffer.from(response.value.split(".")[1], "base64url").toString("utf8"));
+              console.log("OIDC iss:", claims.iss);
+              console.log("OIDC aud:", claims.aud);
+              console.log("OIDC sub:", claims.sub);
+            '
