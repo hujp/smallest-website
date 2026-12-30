@@ -16,3 +16,4 @@
 | 会话          | HMAC-SHA256 签名无状态 Cookie + `oauth_state` 防 CSRF                                                                              | 零外部会话存储；密钥在 Lambda 运行期从 SSM SecureString 读取（CFN 不允许 `ssm-secure` 动态引用作为 Lambda 环境变量） |
 | CI 路径过滤   | `dorny/paths-filter@v3`（MIT）                                                                                                     | 按变更目录分别触发 app 构建测试与 CDK synth/diff                                                                     |
 | OIDC 可见性   | 复用 composite action 解码并只打印 `iss/aud/sub`                                                                                   | 不泄露 JWT，便于核对 IAM 信任策略；先于 assume role 执行                                                             |
+| Rulesets      | `.github/rulesets/main.json` 作单一真源，由 `scripts/configure-repo.mjs` 通过 `gh api` 幂等应用                                    | 保护规则可 review、可漂移检测；ruleset 更新不触发 CI/CD，仅改 JSON 的 PR 只做最小校验                                |

@@ -57,7 +57,28 @@ GitHub OAuth App 配置：
   - `infra` 变更（`packages/infra`、`packages/api`、workflow）：`cdk synth`；同仓 PR 再经 OIDC 打印 `sub` claim 并执行 `cdk diff`（fork PR 跳过需 OIDC 的步骤）
 - `cd.yml`：`push` 到 `main` 或手动触发（建议在 `main` 上触发），OIDC 打印 `sub` 后仅执行 `aws sts get-caller-identity`，**不执行 `cdk deploy`**
 - `.github/actions/oidc-sub`：复用型 composite action，使用 `ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN` 只解码输出 `iss` / `aud` / `sub`，不打印原始 JWT
-- 只读角色：`arn:aws:iam::636824163002:role/github-actions-readonly`，信任策略限定 `hujp/smallest-website` 的 `main` 与 `pull-request`
+- 只读角色：`arn:aws:iam::636824163002:role/github-actions-readonly`，信任策略限定 `hujp/smallest-website` 的 `main` 与 `pull_request`（不可变 `sub` 格式为数字 ID）
+
+## Rulesets（main 分支保护）
+
+`main` 的保护规则以 [.github/rulesets/main.json](.github/rulesets/main.json) 为唯一真源，通过 `gh api` 幂等同步到 GitHub；脚本不写死规则字段，后续调整保护规则只需修改该 JSON。
+
+包含的规则：禁止删除与强推、要求线性历史（仅允许 squash / rebase 合并）、强制通过 PR（单人仓库不要求审批人）、要求 `changes` / `app` / `infra` 检查通过且 PR 基于最新 `main`、不设置 bypass actor。
+
+前置条件：
+
+- 本地安装 [GitHub CLI](https://cli.github.com/) 并执行 `gh auth login`
+- 令牌需具备本仓库 `Administration: read/write`（以及 `Metadata: read`）；内置 `GITHUB_TOKEN` 无此权限
+
+```bash
+npm run repo:check   # 只比对线上状态与 JSON，有漂移时退出码 1
+npm run repo:apply   # 按 JSON 创建或更新 ruleset，并再次校验 0 漂移
+```
+
+说明：
+
+- 通过 API 更新 ruleset 不产生 commit，因此不会触发 CI/CD；仅修改 `.github/rulesets/main.json` 的 PR 只运行 `changes` job 中的最小 JSON 校验，`app` / `infra` 均跳过
+- 因为 `bypass_actors` 为空，包括仓库管理员在内的直推都会被拦截；紧急放开时可把 JSON 中 `enforcement` 改为 `disabled` 后执行 `npm run repo:apply`
 
 ## 决策记录
 

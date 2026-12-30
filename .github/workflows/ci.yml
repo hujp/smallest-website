@@ -40,6 +40,17 @@ jobs:
               - 'tsconfig.base.json'
               - '.github/workflows/**'
               - '.github/actions/**'
+      # 仅做最小校验，不安装依赖、不访问 AWS；.github/rulesets/** 不进入 app/infra 过滤
+      - name: Validate ruleset JSON (minimal)
+        run: |
+          node -e '
+          const fs = require("node:fs");
+          const r = JSON.parse(fs.readFileSync(".github/rulesets/main.json", "utf8"));
+          if (!r.name || r.target !== "branch" || !["active", "disabled"].includes(r.enforcement) || !Array.isArray(r.rules) || r.rules.length === 0) {
+            throw new Error("invalid ruleset definition");
+          }
+          console.log("OK ruleset JSON:", r.name);
+          '
 
   app:
     needs: changes

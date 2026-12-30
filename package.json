@@ -21,7 +21,9 @@
     "format:check": "prettier --check .",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "synth": "npm run synth --workspace=@smallest-website/infra",
-    "diff": "npm run diff --workspace=@smallest-website/infra"
+    "diff": "npm run diff --workspace=@smallest-website/infra",
+    "repo:apply": "node scripts/configure-repo.mjs",
+    "repo:check": "node scripts/configure-repo.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
