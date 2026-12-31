@@ -52,10 +52,15 @@ GitHub OAuth App 配置：
 
 ## CI / CD（GitHub Actions）
 
-- `ci.yml`：PR 到 `main` 时由 `dorny/paths-filter` 判断变更范围
-  - `app` 变更（`packages/web`、`packages/api`、根配置）：`typecheck` / `lint` / `format:check` / `test` / `build`
-  - `infra` 变更（`packages/infra`、`packages/api`、workflow）：`cdk synth`；同仓 PR 再经 OIDC 打印 `sub` claim 并执行 `cdk diff`（fork PR 跳过需 OIDC 的步骤）
-- `cd.yml`：`push` 到 `main` 或手动触发（建议在 `main` 上触发），OIDC 打印 `sub` 后仅执行 `aws sts get-caller-identity`，**不执行 `cdk deploy`**
+- `ci.yml`：PR / 手动 / `cd.yml` 复用（`workflow_call`），并向 CD 输出 `app` / `infra` 变更判定
+  - 路径过滤统一定义在 [.github/filters.yaml](.github/filters.yaml)；workflow/action 变更同时命中 `app` 与 `infra`，以便真实验证新 workflow 的完整链路
+  - `app` 变更（`packages/web`、`packages/api`、根配置、workflow）：`typecheck` / `lint` / `format:check` / `test` / `build`，上传 `web-dist` 构建产物
+  - `infra` 变更（`packages/infra`、`packages/api`、workflow）：`cdk synth`；非 fork PR 再经 OIDC 打印 `sub` claim 并执行 `cdk diff`
+- `cd.yml`：`push` 到 `main` 或手动触发，面向**开发环境**
+  - 顶层 `on.push.paths` 排除确定无需部署的路径（文档、rulesets 等），其余 push 才触发 CD；`workflow_dispatch` 可手动强制触发
+  - 先通过 `workflow_call` 在 `main` 最终 commit 上重跑 CI，并消费其 `app`/`infra` 判定与 `web-dist` 产物
+  - `infra` 与 `app` 同时变更时先 `deploy-infra` 再 `deploy-app`；只变更其一则只跑对应 job；两者都未变更则打印提示并尽快结束
+  - 部署 job 仅经 OIDC 执行 `aws sts get-caller-identity` 并打印「示意部署」notice，**不执行 `cdk deploy`、不创建云上业务资源**；生产环境规划为 infra 与 app 完全分离、infra 纯手动触发
 - `.github/actions/oidc-sub`：复用型 composite action，使用 `ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN` 只解码输出 `iss` / `aud` / `sub`，不打印原始 JWT
 - 只读角色：`arn:aws:iam::636824163002:role/github-actions-readonly`，信任策略限定 `hujp/smallest-website` 的 `main` 与 `pull_request`（不可变 `sub` 格式为数字 ID）
 

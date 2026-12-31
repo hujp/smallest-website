@@ -4,9 +4,15 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-
-permissions:
-  contents: read
+  # 由 cd.yml 在 main 最终 commit 上复用，并输出 app/infra 变更判定
+  workflow_call:
+    outputs:
+      app:
+        description: 'Whether app paths changed'
+        value: ${{ jobs.changes.outputs.app }}
+      infra:
+        description: 'Whether infra paths changed'
+        value: ${{ jobs.changes.outputs.infra }}
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -15,6 +21,9 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       app: ${{ steps.filter.outputs.app }}
       infra: ${{ steps.filter.outputs.infra }}
@@ -23,23 +32,9 @@ jobs:
       - uses: dorny/paths-filter@v3
         id: filter
         with:
-          filters: |
-            app:
-              - 'packages/web/**'
-              - 'packages/api/**'
-              - 'package.json'
-              - 'package-lock.json'
-              - 'tsconfig.base.json'
-              - 'eslint.config.mjs'
-              - '.prettierrc.json'
-            infra:
-              - 'packages/infra/**'
-              - 'packages/api/**'
-              - 'package.json'
-              - 'package-lock.json'
-              - 'tsconfig.base.json'
-              - '.github/workflows/**'
-              - '.github/actions/**'
+          filters: .github/filters.yaml
+          # push main（含 CD 调用）时对比本次 push 前的 main 最后 commit；PR 事件下此参数被忽略
+          base: ${{ github.event_name == 'push' && github.ref || '' }}
       # 仅做最小校验，不安装依赖、不访问 AWS；.github/rulesets/** 不进入 app/infra 过滤
       - name: Validate ruleset JSON (minimal)
         run: |
@@ -56,6 +51,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
@@ -68,6 +65,13 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run build
+      - name: Upload web build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          path: packages/web/dist
+          if-no-files-found: error
+          retention-days: 1
 
   infra:
     needs: changes
@@ -88,11 +92,11 @@ jobs:
 
       # Fork PR 的 workflow 不会获得 id-token: write，因此跳过依赖 OIDC 的步骤
       - name: Inspect OIDC sub claim
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: ./.github/actions/oidc-sub
 
       - name: Configure AWS credentials via OIDC
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::636824163002:role/github-actions-readonly
@@ -100,5 +104,5 @@ jobs:
           role-session-name: ci-cdk-diff
 
       - name: CDK diff (read-only, no deploy)
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         run: npm run diff

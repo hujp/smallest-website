@@ -27,7 +27,15 @@ function ghApi(args, body) {
 }
 
 function listRulesets() {
-  return ghApi(['--method', 'GET', `repos/${REPO}/rulesets`, '-F', 'per_page=100', '-F', 'includes_parents=false']);
+  return ghApi([
+    '--method',
+    'GET',
+    `repos/${REPO}/rulesets`,
+    '-F',
+    'per_page=100',
+    '-F',
+    'includes_parents=false',
+  ]);
 }
 
 function getRuleset(id) {
@@ -87,7 +95,9 @@ try {
   validate(desired);
 
   const findRemote = () => {
-    const match = listRulesets().find((r) => r.name === desired.name && r.source_type === 'Repository');
+    const match = listRulesets().find(
+      (r) => r.name === desired.name && r.source_type === 'Repository',
+    );
     return match ? getRuleset(match.id) : undefined;
   };
 
