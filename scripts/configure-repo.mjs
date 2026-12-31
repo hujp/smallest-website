@@ -27,7 +27,11 @@ function ghApi(args, body) {
 }
 
 function listRulesets() {
-  return ghApi([`repos/${REPO}/rulesets`, '-F', 'per_page=100', '-F', 'includes_parents=false']);
+  return ghApi(['--method', 'GET', `repos/${REPO}/rulesets`, '-F', 'per_page=100', '-F', 'includes_parents=false']);
+}
+
+function getRuleset(id) {
+  return ghApi(['--method', 'GET', `repos/${REPO}/rulesets/${id}`]);
 }
 
 function collectDiff(expected, actual, path, out) {
@@ -82,8 +86,10 @@ try {
   const desired = JSON.parse(readFileSync(RULESET_FILE, 'utf8'));
   validate(desired);
 
-  const findRemote = () =>
-    listRulesets().find((r) => r.name === desired.name && r.source_type === 'Repository');
+  const findRemote = () => {
+    const match = listRulesets().find((r) => r.name === desired.name && r.source_type === 'Repository');
+    return match ? getRuleset(match.id) : undefined;
+  };
 
   const existing = findRemote();
   const drifts = [];
