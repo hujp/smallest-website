@@ -3,7 +3,8 @@ name: CD (dev, STS read-only check, no deploy)
 on:
   push:
     branches: [main]
-    # 粗过滤：仅排除确定无需部署的路径；其余 push 均进入 CD，再由 job 级 filters 精准分流
+    # 粗过滤：仅排除确定无需部署的路径；其余 push 均全量执行 CI 与部署示意
+    # 不依赖 push 事件的 before SHA，手动触发与 push 触发行为一致
     paths:
       - '**'
       - '!README.md'
@@ -26,14 +27,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # 在 main 最终 commit 上重跑 CI（构建、测试、cdk synth/diff），并产出 app/infra 变更判定
+  # 在 main 最终 commit 上全量重跑 CI（构建、测试、cdk synth/diff），并产出 web-dist 产物
   ci:
     uses: ./.github/workflows/ci.yml
+    with:
+      full: true
 
-  # 同时更新 infra 与 app 时先执行 infra；失败则阻断后续 app
+  # 开发环境全量执行并按固定顺序：infra -> app；失败则阻断后续 job
   deploy-infra:
     needs: ci
-    if: needs.ci.outputs.infra == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -53,10 +55,6 @@ jobs:
 
   deploy-app:
     needs: [ci, deploy-infra]
-    if: >-
-      needs.ci.result == 'success' &&
-      needs.ci.outputs.app == 'true' &&
-      (needs.deploy-infra.result == 'success' || needs.deploy-infra.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Download CI build artifact
@@ -68,16 +66,3 @@ jobs:
         run: |
           ls -la packages/web/dist
           echo "::notice title=CD dev::[DEV] app would be deployed after infra (actual deploy omitted by policy)"
-
-  # app/infra 都未变更时打印提示并快速结束
-  summarize:
-    needs: [ci, deploy-infra, deploy-app]
-    if: >-
-      always() &&
-      needs.ci.result == 'success' &&
-      needs.ci.outputs.app == 'false' &&
-      needs.ci.outputs.infra == 'false'
-    runs-on: ubuntu-latest
-    steps:
-      - name: No deployable changes
-        run: echo "::notice title=CD dev::No app/infra changes detected; skipping deployment."

@@ -4,15 +4,14 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-  # 由 cd.yml 在 main 最终 commit 上复用，并输出 app/infra 变更判定
+  # 由 cd.yml 在 main 最终 commit 上复用；full=true 时跳过路径过滤，全量执行
   workflow_call:
-    outputs:
-      app:
-        description: 'Whether app paths changed'
-        value: ${{ jobs.changes.outputs.app }}
-      infra:
-        description: 'Whether infra paths changed'
-        value: ${{ jobs.changes.outputs.infra }}
+    inputs:
+      full:
+        description: 'Run all jobs regardless of changed paths (used by CD)'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -23,18 +22,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
     outputs:
       app: ${{ steps.filter.outputs.app }}
       infra: ${{ steps.filter.outputs.infra }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@v3
+      # CD 全量执行，不依赖 before/改动检测；PR 仍按路径过滤
+      - if: ${{ !inputs.full }}
+        uses: dorny/paths-filter@v3
         id: filter
         with:
           filters: .github/filters.yaml
-          # push main（含 CD 调用）时对比本次 push 前的 main 最后 commit；PR 事件下此参数被忽略
-          base: ${{ github.event_name == 'push' && github.ref || '' }}
       # 仅做最小校验，不安装依赖、不访问 AWS；.github/rulesets/** 不进入 app/infra 过滤
       - name: Validate ruleset JSON (minimal)
         run: |
@@ -49,7 +47,7 @@ jobs:
 
   app:
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: inputs.full || needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -75,7 +73,7 @@ jobs:
 
   infra:
     needs: changes
-    if: needs.changes.outputs.infra == 'true'
+    if: inputs.full || needs.changes.outputs.infra == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
