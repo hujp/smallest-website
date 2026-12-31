@@ -1,0 +1,23 @@
+# CI 与 CD 共用的路径过滤定义（dorny/paths-filter）
+# 顶层 shared 仅作为 YAML anchor 使用；其同名输出不会被 workflow 消费
+shared: &shared
+  - 'package.json'
+  - 'package-lock.json'
+  - 'tsconfig.base.json'
+  - 'eslint.config.mjs'
+  - '.prettierrc.json'
+  - '.github/workflows/**'
+  - '.github/actions/**'
+  - '.github/filters.yaml'
+
+# 应用变更；含 workflow/action 变更，让更新后的 workflow 在 CD 中端到端执行一遍
+app:
+  - *shared
+  - 'packages/web/**'
+  - 'packages/api/**'
+
+# 基础设施变更；packages/api 由 NodejsFunction 打进 Lambda，因此同时归属 app 与 infra
+infra:
+  - *shared
+  - 'packages/infra/**'
+  - 'packages/api/**'

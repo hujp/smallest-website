@@ -1,30 +1,83 @@
-name: CD (STS read-only check, no deploy)
+name: CD (dev, STS read-only check, no deploy)
 
 on:
   push:
     branches: [main]
+    # 粗过滤：仅排除确定无需部署的路径；其余 push 均进入 CD，再由 job 级 filters 精准分流
+    paths:
+      - '**'
+      - '!README.md'
+      - '!docs/**'
+      - '!.github/rulesets/**'
+      - '!.github/dependabot.yml'
+      - '!LICENSE'
+      - '!.env.example'
+      - '!.gitignore'
+      - '!.editorconfig'
+      - '!.prettierignore'
   workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: cd-main
+  cancel-in-progress: false
+
 jobs:
-  sts-readonly:
+  # 在 main 最终 commit 上重跑 CI（构建、测试、cdk synth/diff），并产出 app/infra 变更判定
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  # 同时更新 infra 与 app 时先执行 infra；失败则阻断后续 app
+  deploy-infra:
+    needs: ci
+    if: needs.ci.outputs.infra == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
       - name: Inspect OIDC sub claim
         uses: ./.github/actions/oidc-sub
-
       - name: Configure AWS credentials via OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::636824163002:role/github-actions-readonly
           aws-region: ap-northeast-1
-          role-session-name: cd-sts-readonly
-
-      # 按要求不执行 cdk deploy，只验证 OIDC 扮演的角色身份
+          role-session-name: cd-dev-infra
       - name: Verify assumed role with STS
         run: aws sts get-caller-identity
+      # 开发环境仅示意顺序，不执行 cdk deploy
+      - name: '[DEV] Deploy infra (planned, no actual deploy)'
+        run: echo "::notice title=CD dev::[DEV] infra would be deployed first (cdk deploy omitted by policy)"
+
+  deploy-app:
+    needs: [ci, deploy-infra]
+    if: >-
+      needs.ci.result == 'success' &&
+      needs.ci.outputs.app == 'true' &&
+      (needs.deploy-infra.result == 'success' || needs.deploy-infra.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download CI build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: packages/web/dist
+      - name: '[DEV] Deploy app (planned, no actual deploy)'
+        run: |
+          ls -la packages/web/dist
+          echo "::notice title=CD dev::[DEV] app would be deployed after infra (actual deploy omitted by policy)"
+
+  # app/infra 都未变更时打印提示并快速结束
+  summarize:
+    needs: [ci, deploy-infra, deploy-app]
+    if: >-
+      always() &&
+      needs.ci.result == 'success' &&
+      needs.ci.outputs.app == 'false' &&
+      needs.ci.outputs.infra == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - name: No deployable changes
+        run: echo "::notice title=CD dev::No app/infra changes detected; skipping deployment."
