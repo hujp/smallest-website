@@ -95,7 +95,7 @@ jobs:
 
       - name: Configure AWS credentials via OIDC
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::636824163002:role/github-actions-readonly
           aws-region: ap-northeast-1
